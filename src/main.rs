@@ -405,7 +405,7 @@ fn cmd_delete(name: &str) -> Result<()> {
 /// and client focus. WezTerm being unavailable degrades gracefully — sessions
 /// still list, with the pane fields empty and `focused` false.
 fn claude_session_rows(all: bool) -> Vec<ClaudeSessionRow> {
-    let sessions = claude::discover();
+    let (sessions, ttyless) = if all { claude::discover_with_ttyless() } else { (claude::discover(), Vec::new()) };
 
     // The failure itself is logged by the wezterm module.
     let panes = wezterm::list_panes().unwrap_or_default();
@@ -451,7 +451,7 @@ fn claude_session_rows(all: bool) -> Vec<ClaudeSessionRow> {
         .collect();
 
     if all {
-        rows.extend(claude::discover_ttyless().into_iter().map(|session| {
+        rows.extend(ttyless.into_iter().map(|session| {
             let status = match session.status {
                 claude::ClaudeStatus::Busy => "busy",
                 claude::ClaudeStatus::Idle => "idle",

@@ -135,6 +135,48 @@ fn claude_homes() -> Vec<PathBuf> {
     dirs
 }
 
+/// How long `ps` may take: a normal run is well under a second. On 2026-12-02 one `ps -axo`
+/// hung for 17 minutes (macOS reads every process's arguments; one process in a bad state
+/// holds the read) and bridge's session map froze with it.
+const PS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// `cmd.output()` with a deadline: `None` when the child ran past `timeout` (it is killed).
+/// The pipes are drained on threads of their own — a full pipe would block the child.
+fn output_within(cmd: &mut Command, timeout: std::time::Duration) -> std::io::Result<Option<std::process::Output>> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut p) = pipe
+                && let Err(e) = p.read_to_end(&mut buf)
+            {
+                tracing::debug!(error = %e, "pipe read ended early");
+            }
+            buf
+        })
+    };
+    let out = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let err = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let started = std::time::Instant::now();
+    // std has no wait-with-timeout for a `Child` and no exit event to wait on: ask every 10 ms,
+    // nothing next to the run it waits for
+    let status = loop {
+        if let Some(st) = child.try_wait()? {
+            break st;
+        }
+        if started.elapsed() > timeout {
+            child.kill()?;
+            child.wait()?;
+            return Ok(None);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    let joined = |t: std::thread::JoinHandle<Vec<u8>>| t.join().map_err(|_| std::io::Error::other("pipe reader panicked"));
+    Ok(Some(std::process::Output { status, stdout: joined(out)?, stderr: joined(err)? }))
+}
+
 /// Map each live `claude` CLI process's PID to its controlling TTY (e.g.
 /// `ttys007`), parsed from `ps -axo pid,tty,command`; `None` = no TTY (`??`: a
 /// `claude -p` started by another program). Rows whose command is not the
@@ -148,9 +190,13 @@ fn claude_pid_to_tty() -> (HashMap<u64, Option<String>>, HashMap<u64, u64>, Hash
     let mut commands = HashMap::new();
 
     let started = std::time::Instant::now();
-    let output = match Command::new("ps").args(["-axo", "pid,ppid,tty,command"]).output() {
-        Ok(out) if out.status.success() => out.stdout,
-        Ok(out) => {
+    let output = match output_within(Command::new("ps").args(["-axo", "pid,ppid,tty,command"]), PS_TIMEOUT) {
+        Ok(None) => {
+            tracing::warn!(timeout_s = PS_TIMEOUT.as_secs(), "ps answered nothing in time — killed, no Claude sessions are shown");
+            return (map, parents, commands);
+        }
+        Ok(Some(out)) if out.status.success() => out.stdout,
+        Ok(Some(out)) => {
             tracing::warn!(
                 code = out.status.code().unwrap_or(-1),
                 stderr = %String::from_utf8_lossy(&out.stderr).trim(),
@@ -217,7 +263,7 @@ fn spawned_by(pid: u64, parents: &HashMap<u64, u64>, session_of: &HashMap<u64, S
 /// Discover all live Claude Code sessions, keyed by controlling TTY (e.g.
 /// `ttys007`) so callers can join to WezTerm panes via `tty_name`. Only real
 /// interactive sessions — processes without a TTY are left to
-/// [`discover_ttyless`].
+/// [`discover_with_ttyless`].
 ///
 /// Stale `sessions/<pid>.json` files from exited processes drop out naturally:
 /// their PID is absent from the live `ps` map. Returns an empty map if WezTerm,
@@ -230,14 +276,22 @@ pub fn discover() -> HashMap<String, ClaudeSession> {
         .collect()
 }
 
-/// Live sessions whose process has no controlling TTY — `claude -p` processes
-/// started by a daemon, a script or another session's shell. They have no pane.
-pub fn discover_ttyless() -> Vec<ClaudeSession> {
-    discover_all()
-        .into_iter()
-        .filter(|(tty, _)| tty.is_none())
-        .map(|(_, session)| session)
-        .collect()
+/// [`discover`] and, beside it, the live sessions whose process has no controlling
+/// TTY — `claude -p` processes started by a daemon, a script or another session's
+/// shell (they have no pane) — from ONE `ps` run: bridge asks for both every few
+/// seconds, and two scans doubled the cost of the slowest step.
+pub fn discover_with_ttyless() -> (HashMap<String, ClaudeSession>, Vec<ClaudeSession>) {
+    let mut by_tty = HashMap::new();
+    let mut ttyless = Vec::new();
+    for (tty, session) in discover_all() {
+        match tty {
+            Some(t) => {
+                by_tty.insert(t, session);
+            }
+            None => ttyless.push(session),
+        }
+    }
+    (by_tty, ttyless)
 }
 
 /// Every live session with its TTY (`None` = none).
