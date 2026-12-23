@@ -4,6 +4,10 @@ A terminal UI for managing WezTerm windows, tabs, panes, and sessions. Replaces 
 
 Built with Rust + [ratatui](https://github.com/ratatui/ratatui) for instant startup.
 
+**Status (2026-12-23):** kept as it is, WezTerm support included. claude-bridge reads terminal sessions through
+it and leaves it alone while WezTerm is closed, so it costs nothing when unused. Why the helper and macOS's process
+listing once hung (2026-12-02) was never found; bridge gives a call 10 s and then stops it.
+
 ## Features
 
 - **Tree view** of all WezTerm windows, tabs, and panes with vim-style navigation
