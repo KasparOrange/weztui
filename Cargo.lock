@@ -370,6 +370,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48c757948c5ede0e46177b7add2e67155f70e33c07fea8284df6576da70b3719"
 
 [[package]]
+name = "ensign"
+version = "0.1.79"
+source = "sparse+https://packages.mitware.app/api/packages/fleet/cargo/"
+checksum = "17fc6bfafd94e2bcbd48390533dfe909ee0a433d400b61538290aedb8667a9a8"
+
+[[package]]
 name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1585,6 +1591,7 @@ dependencies = [
  "clap",
  "color-eyre",
  "crossterm",
+ "ensign",
  "fuzzy-matcher",
  "logbook",
  "ratatui",
