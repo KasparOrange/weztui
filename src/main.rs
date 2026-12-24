@@ -223,8 +223,8 @@ fn main() -> Result<()> {
     let log = logbook::init(logbook::Init {
         app: "weztui",
         tenant: "weztui",
-        version: env!("CARGO_PKG_VERSION"),
-        git: option_env!("GIT_HASH"),
+        version: env!("ENSIGN_STAMP_VERSION"),
+        git: Some(env!("ENSIGN_STAMP_COMMIT")).filter(|h| !h.is_empty()),
         debug_targets: &[CLI],
         tui: true,
         ..Default::default()
@@ -600,8 +600,8 @@ fn cmd_doctor(json: bool, log: Option<&logbook::Guard>) -> Result<i32> {
 
     let report = serde_json::json!({
         "ok": ok,
-        "version": env!("CARGO_PKG_VERSION"),
-        "git": option_env!("GIT_HASH"),
+        "version": env!("ENSIGN_STAMP_VERSION"),
+        "git": Some(env!("ENSIGN_STAMP_COMMIT")).filter(|h| !h.is_empty()),
         "wezterm": {
             "binary": wezterm::binary(),
             "reachable": wezterm_check.is_ok(),
@@ -636,7 +636,7 @@ fn cmd_doctor(json: bool, log: Option<&logbook::Guard>) -> Result<i32> {
         other => other.to_string(),
     };
 
-    println!("weztui {} ({})", env!("CARGO_PKG_VERSION"), option_env!("GIT_HASH").unwrap_or("no git hash"));
+    println!("weztui {} ({})", env!("ENSIGN_STAMP_VERSION"), Some(env!("ENSIGN_STAMP_COMMIT")).filter(|h| !h.is_empty()).unwrap_or("no git hash"));
     println!(
         "{} wezterm   {} — {}",
         mark(wezterm_check.is_ok()),

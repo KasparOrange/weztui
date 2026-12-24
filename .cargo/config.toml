@@ -1,0 +1,4 @@
+# The fleet's crates (ensign) — our own registry; the read token is in ~/.cargo/credentials.toml.
+[registries.fleet]
+index = "sparse+https://packages.mitware.app/api/packages/fleet/cargo/"
+credential-provider = "cargo:token"

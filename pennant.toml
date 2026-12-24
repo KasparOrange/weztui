@@ -1,2 +1,4 @@
+# A terminal app: no process that lives on (no health), and cargo installs its binary (no signing).
+essentials = { owes = ["version", "logs", "settings"], converted = true }
 description = "WezTerm windows/tabs/panes tree manager"
 tags = ["terminal"]

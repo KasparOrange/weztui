@@ -5,6 +5,10 @@ edition = "2024"
 description = "A TUI manager for WezTerm tabs, windows, and sessions"
 license = "MIT"
 
+[build-dependencies]
+# The version and commit of the build (build.rs); no heartbeat.
+ensign = { version = "0.1.79", registry = "fleet", default-features = false, features = ["build"] }
+
 [dependencies]
 ratatui = "0.29"
 crossterm = "0.28"
